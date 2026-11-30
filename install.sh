@@ -545,7 +545,7 @@ sync_country_in_scanfile() {
 	cur_best_ms="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.best_ms' 2>/dev/null || echo null)"
 	[ -n "$cur_best_ms" ] || cur_best_ms="null"
 	cur_comp="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.completed' 2>/dev/null || echo 0)"
-	cur_tot="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.total' 2>/dev/null || echo 31)"
+	cur_tot="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.total' 2>/dev/null || echo 22)"
 	cur_msg="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.message' 2>/dev/null || echo "")"
 	write_scan_atomic "{\"running\":${cur_run},\"mode\":\"$(json_escape "$cur_mode")\",\"current\":\"\",\"best\":\"$(json_escape "$cur_best")\",\"best_ms\":${cur_best_ms},\"completed\":${cur_comp},\"total\":${cur_tot},\"message\":\"$(json_escape "$cur_msg")\",\"results\":[${updated_items}]}"
 }
@@ -1236,7 +1236,7 @@ scan_worker() {
 	best_country=""
 	best_ms=999999
 	completed=0
-	total=31
+	total=22
 	mode_name="full"
 	[ "$boot_mode" = "1" ] && mode_name="boot"
 	[ "$boot_mode" = "2" ] && mode_name="failover"
