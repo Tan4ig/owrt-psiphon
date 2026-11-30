@@ -81,7 +81,7 @@ Connect to your router via SSH (`ssh root@192.168.1.1`) and run:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh -o /tmp/install.sh && sh /tmp/install.sh && rm -f /tmp/install.sh
-
+```
 Headless installation without LuCI web UI (CLI and background service only):
 
 ```sh
