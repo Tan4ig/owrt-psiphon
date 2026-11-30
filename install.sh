@@ -1,12 +1,12 @@
 #!/bin/sh
-# VERSION=0.6.6
-# OWRTPsiphon 0.6.6 — universal LuCI controller for bepass-org/warp-plus (--cfon).
+# VERSION=0.6.8
+# OWRTPsiphon 0.6.8 — universal LuCI controller for bepass-org/warp-plus (--cfon).
 # Repository: Tan4ig/owrt-psiphon
 # Independent educational/experimental project; not affiliated with Psiphon Inc. or Cloudflare, Inc.
 # Upstream engine: bepass-org/warp-plus (MIT License).
 set -eu
 
-APP_VER="0.6.6"
+APP_VER="0.6.8"
 APP="/opt/owrt-psiphon"
 TMP="/tmp/owrt-psiphon-install.$$"
 VERSION="1.2.6"
@@ -150,10 +150,10 @@ fi
 if [ ! -f /etc/config/owrt-psiphon ]; then
     cat << 'EOF' > /etc/config/owrt-psiphon
 config owrt-psiphon 'main'
-	option enabled '0'
+	option enabled '1'
 	option autostart '1'
-	option auto_scan_boot '0'
-	option watchdog_hours '0'
+	option auto_scan_boot '1'
+	option watchdog_hours 'boot'
 	option country 'FI'
 	option last_good_country 'FI'
 	option bind '192.168.1.1'
@@ -552,8 +552,8 @@ sync_country_in_scanfile() {
 
 BOOT_FAIL_MARKER=/var/run/owrt-psiphon-boot-scan.done
 BACKOFF_FILE=/var/run/owrt-psiphon-backoff.state
-MAX_BOOT_RUNTIME=240
-MAX_FAILOVER_RUNTIME=180
+MAX_BOOT_RUNTIME=1500
+MAX_FAILOVER_RUNTIME=1500
 MAX_FULL_RUNTIME=2100
 MAX_CONSECUTIVE_FAILS=3
 
@@ -683,7 +683,7 @@ status() {
 		exit_ip="$(sed -n 's/^PROBE_IP=//p' "$PROBE_FILE" | tr -d "'" | head -n 1)"
 		latency="$(sed -n 's/^PROBE_MS=//p' "$PROBE_FILE" | tr -d "'" | head -n 1)"
 	fi
-	app_version="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.4)"
+	app_version="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.8)"
 	version="v1.2.6"
 	if [ -x "$BIN" ]; then
 		v="$("$BIN" version 2>&1 | grep -Eo 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
@@ -700,7 +700,7 @@ status() {
 }
 
 check_update() {
-	local_ver="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.6)"
+	local_ver="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.8)"
 	remote_raw="$(curl -fsSL --max-time 8 "${REPO_URL}?t=$(date +%s)" 2>/dev/null || true)"
 	remote_head="$(printf '%s\n' "$remote_raw" | head -n 5)"
 	[ -n "$remote_head" ] || { printf '{"ok":false,"message":"Не удалось связаться с GitHub"}\n'; return 1; }
@@ -1063,6 +1063,31 @@ build_priority_queue() {
 	printf '%s\n' "$out_q"
 }
 
+# Формирует случайную очередь из ALL_COUNTRIES (для равномерного распределения нагрузки при загрузке и «Первый рабочий»)
+build_random_queue() {
+	printf '%s\n' $ALL_COUNTRIES | awk '
+		BEGIN {
+			srand();
+			n = 0;
+		}
+		length($0) > 0 {
+			a[++n] = $0;
+		}
+		END {
+			for (i = n; i > 1; i--) {
+				j = int(rand() * i) + 1;
+				tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+			}
+			for (i = 1; i <= n; i++) {
+				if (i > 1) printf " ";
+				printf "%s", a[i];
+			}
+			printf "\n";
+		}
+	'
+}
+
+
 launch_scan_bg() {
 	mode_arg="$1"
 	mode_label="$2"
@@ -1201,7 +1226,11 @@ scan_worker() {
 	fi
 
 	mkdir -p "$scan_cache_base"
-	ordered_scan="$(build_priority_queue)"
+	if [ "$boot_mode" = "1" ] || [ "$boot_mode" = "3" ]; then
+		ordered_scan="$(build_random_queue)"
+	else
+		ordered_scan="$(build_priority_queue)"
+	fi
 
 	: > "$tmp_lines"
 	best_country=""
@@ -1228,7 +1257,7 @@ scan_worker() {
 		elif [ "$boot_mode" = "2" ]; then
 			status_msg="Узел не отвечает. Поиск первого живого узла…"
 		elif [ "$boot_mode" = "3" ]; then
-			status_msg="Поиск первого рабочего узла по приоритетной очереди…"
+			status_msg="Поиск первого рабочего узла (случайный порядок)…"
 		else
 			status_msg="Проверка узлов по приоритетной очереди. Основной туннель временно остановлен."
 		fi
@@ -1283,10 +1312,12 @@ scan_worker() {
 		fi
 
 		if [ "$port_open" = 1 ]; then
-			# Этап 2: после открытия порта — повторные проверки SOCKS/handshake (каждые 1 с, до 35 с)
+			# Этап 2: после открытия порта — повторные проверки SOCKS/handshake (каждые 1 с)
 			state="socks_error"; rank=2
+			hs_limit=35
+			[ "$boot_mode" != "0" ] && hs_limit=16
 			hs_elapsed=0
-			while [ "$hs_elapsed" -lt 35 ]; do
+			while [ "$hs_elapsed" -lt "$hs_limit" ]; do
 				if [ -f "$STOPPED_FLAG" ]; then aborted=1; break; fi
 				now_ts="$(date +%s 2>/dev/null || echo 0)"
 				if [ "$start_ts" -gt 0 ] && [ $((now_ts - start_ts)) -ge "$max_runtime" ]; then aborted=1; break; fi
@@ -1424,7 +1455,7 @@ scan_worker() {
 			/etc/init.d/owrt-psiphon start >/dev/null 2>&1 || true
 			schedule_bg_ready_check "$old_country"
 			restore_required=0
-			msg="Живых узлов не найдено. Поиск остановлен до следующей проверки ($old_country)."
+			msg="Все узлы проверены — рабочих не найдено. Оставлен прежний узел $old_country (служба активна)."
 		elif [ "$boot_mode" = "1" ]; then
 			uci -q set ${CONFIG}.country="$old_country" && uci -q set ${CONFIG}.enabled='1' && uci -q commit owrt-psiphon
 			/etc/init.d/owrt-psiphon start >/dev/null 2>&1 || true
@@ -1438,7 +1469,7 @@ scan_worker() {
 				schedule_bg_ready_check "$old_country"
 				restore_required=0
 			fi
-			msg="Первый рабочий узел не найден. Сохранён узел $old_country."
+			msg="Все узлы проверены — рабочий не найден. Оставлен прежний узел $old_country."
 		else
 			if [ "$was_running" = 1 ]; then
 				uci -q set ${CONFIG}.country="$old_country" && uci -q set ${CONFIG}.enabled='1' && uci -q commit owrt-psiphon
@@ -1609,11 +1640,11 @@ var CODES = ['FI','EE','LV','SE','PL','DE','NL','DK','NO','CZ','AT','CH','SK','H
 return view.extend({
 	render: function() {
 		var status = {}, scan = {}, pollActive = false, busy = false, pendingAction = '', lastBusyWarn = 0, sub = 'socks5://192.168.1.1:8086#OWRTPsiphon';
-		var dropdownHoldUntil = 0, isDropdownOpen = false, pollTimer = null;
+		var dropdownHoldUntil = 0, isDropdownOpen = false, pollTimer = null, statusWatchTimer = null, statusWatchUntil = 0;
 		var root = E('div', { 'class': 'cbi-map' }),
 		    stateTable = E('div', { 'class': 'table' }),
 		    liveLine = E('div', { 'class': 'owrt-live-line', 'style': 'display:none' }),
-		    appVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v0.6.6'),
+		    appVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v0.6.8'),
 		    appUpdStatus = E('span', { 'style': 'margin-left:8px' }),
 		    warpVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v1.2.6'),
 		    warpUpdStatus = E('span', { 'style': 'margin-left:8px' });
@@ -1642,7 +1673,13 @@ return view.extend({
 		var countrySelectEl = null, countryWrapEl = null;
 
 		function notify(m, t) {
-			ui.addNotification(null, E('p', {}, m), t || 'info');
+			var n = ui.addNotification(null, E('p', {}, m), t || 'info');
+			if (n && n.parentNode) {
+				window.setTimeout(function() {
+					if (n && n.parentNode) n.parentNode.removeChild(n);
+				}, 10000);
+			}
+			return n;
 		}
 
 		function setSoftLocked(el, softLock) {
@@ -1954,7 +1991,9 @@ return view.extend({
 							busy = false;
 							pendingAction = '';
 							notify((r && r.message) || chosen, (r && r.ok) ? 'info' : 'error');
-							return updateStatus();
+							return updateStatus().then(function() {
+								watchStatusTransition('up', 25000);
+							});
 						}, function(e) {
 							busy = false;
 							pendingAction = '';
@@ -1999,7 +2038,7 @@ return view.extend({
 				if (whVal === '0' && status.auto_scan_boot == 1) whVal = 'boot';
 				selWatchdog.value = whVal;
 
-				appVerLabel.textContent = 'v' + (status.app_version || '0.6.6');
+				appVerLabel.textContent = 'v' + (status.app_version || '0.6.8');
 				warpVerLabel.textContent = status.version || 'v1.2.6';
 
 				var wp;
@@ -2063,6 +2102,34 @@ return view.extend({
 			});
 		}
 
+		function watchStatusTransition(mode, durationMs) {
+			if (statusWatchTimer) {
+				window.clearTimeout(statusWatchTimer);
+				statusWatchTimer = null;
+			}
+			statusWatchUntil = Date.now() + (durationMs || 45000);
+			function step() {
+				statusWatchTimer = null;
+				if (Date.now() > statusWatchUntil || scan.running) return;
+				updateStatus().then(function() {
+					var settled = false;
+					if (mode === 'up') {
+						settled = !!(status.running && status.socks_ok && status.exit_ip);
+					} else if (mode === 'down') {
+						settled = (!status.running && !status.listening);
+					}
+					if (!settled && Date.now() <= statusWatchUntil && !scan.running) {
+						statusWatchTimer = window.setTimeout(step, 2000);
+					}
+				}, function() {
+					if (Date.now() <= statusWatchUntil && !scan.running) {
+						statusWatchTimer = window.setTimeout(step, 2500);
+					}
+				});
+			}
+			statusWatchTimer = window.setTimeout(step, 1500);
+		}
+
 		function pollScan() {
 			if (pollActive || !scan.running) return;
 			pollActive = true;
@@ -2073,15 +2140,18 @@ return view.extend({
 				}
 				updateStatus().then(function() {
 					if (scan.running && pendingAction !== 'stop') {
-						pollTimer = window.setTimeout(tick, 10000);
+						pollTimer = window.setTimeout(tick, 5000);
 					} else {
 						pollActive = false;
+						if (status.running && !status.socks_ok) {
+							watchStatusTransition('up', 45000);
+						}
 					}
 				}, function() {
 					pollActive = false;
 				});
 			}
-			pollTimer = window.setTimeout(tick, 10000);
+			pollTimer = window.setTimeout(tick, 5000);
 		}
 
 		function runAction(actKey, promiseFn, okMsg, startNotify) {
@@ -2097,7 +2167,13 @@ return view.extend({
 				busy = false;
 				pendingAction = '';
 				notify((r && r.message) || okMsg, (r && r.ok) ? 'info' : 'error');
-				return updateStatus();
+				return updateStatus().then(function() {
+					if (actKey === 'start') {
+						watchStatusTransition('up', 45000);
+					} else if (actKey === 'stop' || actKey === 'stop_scan') {
+						watchStatusTransition('down', 12000);
+					}
+				});
 			}).then(function() {
 				pollScan();
 			}, function(e) {
@@ -2411,8 +2487,8 @@ chmod 755 /etc/init.d/owrt-psiphon /usr/libexec/rpcd/owrt-psiphon /usr/libexec/o
 
 /usr/libexec/owrt-psiphon/owrt-psiphonctl set_auto \
     "$(uci -q get owrt-psiphon.main.autostart || echo 1)" \
-    "$(uci -q get owrt-psiphon.main.auto_scan_boot || echo 0)" \
-    "$(uci -q get owrt-psiphon.main.watchdog_hours || echo 0)" >/dev/null 2>&1 || true
+    "$(uci -q get owrt-psiphon.main.auto_scan_boot || echo 1)" \
+    "$(uci -q get owrt-psiphon.main.watchdog_hours || echo boot)" >/dev/null 2>&1 || true
 
 if [ "$NO_LUCI" -eq 0 ]; then
     touch /www/luci-static/resources/view/owrt-psiphon/main.js
@@ -2424,4 +2500,10 @@ if [ "$NO_LUCI" -eq 0 ]; then
     /etc/init.d/uhttpd restart >/dev/null 2>&1 || true
 fi
 
-log "Установка OWRTPsiphon v${APP_VER} (${WP_ARCH}) завершена. Служба не запускалась."
+uci -q set owrt-psiphon.main.enabled='1'
+uci -q commit owrt-psiphon
+/etc/init.d/owrt-psiphon enable >/dev/null 2>&1 || true
+/usr/libexec/owrt-psiphon/owrt-psiphonctl start >/dev/null 2>&1 || true
+/usr/libexec/owrt-psiphon/owrt-psiphonctl scan_first >/dev/null 2>&1 || true
+
+log "Установка OWRTPsiphon v${APP_VER} (${WP_ARCH}) завершена. Служба запущена, выполняется поиск первого рабочего узла."
