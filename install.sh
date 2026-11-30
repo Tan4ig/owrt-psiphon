@@ -1,12 +1,12 @@
 #!/bin/sh
-# VERSION=0.6.8
-# OWRTPsiphon 0.6.8 — universal LuCI controller for bepass-org/warp-plus (--cfon).
+# VERSION=0.6.9
+# OWRTPsiphon 0.6.9 — universal LuCI controller for bepass-org/warp-plus (--cfon).
 # Repository: Tan4ig/owrt-psiphon
 # Independent educational/experimental project; not affiliated with Psiphon Inc. or Cloudflare, Inc.
 # Upstream engine: bepass-org/warp-plus (MIT License).
 set -eu
 
-APP_VER="0.6.8"
+APP_VER="0.6.9"
 APP="/opt/owrt-psiphon"
 TMP="/tmp/owrt-psiphon-install.$$"
 VERSION="1.2.6"
@@ -261,7 +261,7 @@ WATCHDOG_LOCK=/var/run/owrt-psiphon-watchdog.lock
 STOPPED_FLAG=/var/run/owrt-psiphon-stopped.flag
 BG_READY_PIDFILE=/var/run/owrt-psiphon-bg-ready.pid
 
-ALL_COUNTRIES="FI EE LV SE PL DE NL DK NO CZ AT CH SK HU RO BG FR BE GB IE ES IT PT HR RS CA US IN SG JP AU"
+ALL_COUNTRIES="FI SE PL DE NL DK NO AT CH FR BE GB IE ES IT RS CA US IN SG JP AU"
 SCAN_LIST="$ALL_COUNTRIES"
 
 pkg_install() {
@@ -683,7 +683,7 @@ status() {
 		exit_ip="$(sed -n 's/^PROBE_IP=//p' "$PROBE_FILE" | tr -d "'" | head -n 1)"
 		latency="$(sed -n 's/^PROBE_MS=//p' "$PROBE_FILE" | tr -d "'" | head -n 1)"
 	fi
-	app_version="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.8)"
+	app_version="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.9)"
 	version="v1.2.6"
 	if [ -x "$BIN" ]; then
 		v="$("$BIN" version 2>&1 | grep -Eo 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
@@ -700,7 +700,7 @@ status() {
 }
 
 check_update() {
-	local_ver="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.8)"
+	local_ver="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.9)"
 	remote_raw="$(curl -fsSL --max-time 8 "${REPO_URL}?t=$(date +%s)" 2>/dev/null || true)"
 	remote_head="$(printf '%s\n' "$remote_raw" | head -n 5)"
 	[ -n "$remote_head" ] || { printf '{"ok":false,"message":"Не удалось связаться с GitHub"}\n'; return 1; }
@@ -1111,7 +1111,7 @@ launch_scan_bg() {
 	if [ "$mode_arg" = "_scan_first" ]; then
 		reply true 'Поиск первого рабочего узла запущен'
 	else
-		reply true 'Автоподбор всех 31 стран запущен'
+		reply true 'Автоподбор всех 22 стран запущен'
 	fi
 }
 
@@ -1200,7 +1200,7 @@ scan_worker() {
 
 	if ! has_wan_link; then
 		restore_required=0
-		write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":31,"message":"Нет внешнего WAN-подключения. Проверка отложена.","results":[]}'
+		write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":22,"message":"Нет внешнего WAN-подключения. Проверка отложена.","results":[]}'
 		return 1
 	fi
 
@@ -1210,7 +1210,7 @@ scan_worker() {
 	done
 	if [ "$scan_port" -gt 18116 ]; then
 		restore_required=0
-		write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":31,"message":"Нет свободного локального порта для проверки","results":[]}'
+		write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":22,"message":"Нет свободного локального порта для проверки","results":[]}'
 		return 1
 	fi
 
@@ -1220,7 +1220,7 @@ scan_worker() {
 		while [ "$n" -lt 8 ] && kill -0 "$main_pid" 2>/dev/null; do sleep 1; n=$((n + 1)); done
 		if kill -0 "$main_pid" 2>/dev/null; then
 			restore_required=0
-			write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":31,"message":"Не удалось остановить основной Warp Plus. Сканирование отменено.","results":[]}'
+			write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":22,"message":"Не удалось остановить основной Warp Plus. Сканирование отменено.","results":[]}'
 			return 1
 		fi
 	fi
@@ -1635,7 +1635,7 @@ var callStatus = rpc.declare({ object: 'owrt-psiphon', method: 'status', expect:
     callApplyWarpUpdate = rpc.declare({ object: 'owrt-psiphon', method: 'apply_warp_update', expect: {} }),
     callUninstall = rpc.declare({ object: 'owrt-psiphon', method: 'uninstall', expect: {} });
 
-var CODES = ['FI','EE','LV','SE','PL','DE','NL','DK','NO','CZ','AT','CH','SK','HU','RO','BG','FR','BE','GB','IE','ES','IT','PT','HR','RS','CA','US','IN','SG','JP','AU'];
+var CODES = ['FI','SE','PL','DE','NL','DK','NO','AT','CH','FR','BE','GB','IE','ES','IT','RS','CA','US','IN','SG','JP','AU'];
 
 return view.extend({
 	render: function() {
@@ -1644,7 +1644,7 @@ return view.extend({
 		var root = E('div', { 'class': 'cbi-map' }),
 		    stateTable = E('div', { 'class': 'table' }),
 		    liveLine = E('div', { 'class': 'owrt-live-line', 'style': 'display:none' }),
-		    appVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v0.6.8'),
+		    appVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v0.6.9'),
 		    appUpdStatus = E('span', { 'style': 'margin-left:8px' }),
 		    warpVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v1.2.6'),
 		    warpUpdStatus = E('span', { 'style': 'margin-left:8px' });
@@ -1812,14 +1812,12 @@ return view.extend({
 		}
 
 		var COUNTRY_NAMES = {
-			FI: 'Финляндия', EE: 'Эстония', LV: 'Латвия', SE: 'Швеция',
-			PL: 'Польша', DE: 'Германия', NL: 'Нидерланды', DK: 'Дания',
-			NO: 'Норвегия', CZ: 'Чехия', AT: 'Австрия', CH: 'Швейцария',
-			SK: 'Словакия', HU: 'Венгрия', RO: 'Румыния', BG: 'Болгария',
-			FR: 'Франция', BE: 'Бельгия', GB: 'Великобритания', IE: 'Ирландия',
-			ES: 'Испания', IT: 'Италия', PT: 'Португалия', HR: 'Хорватия',
-			RS: 'Сербия', CA: 'Канада', US: 'США', IN: 'Индия',
-			SG: 'Сингапур', JP: 'Япония', AU: 'Австралия'
+			FI: 'Финляндия', SE: 'Швеция', PL: 'Польша', DE: 'Германия',
+			NL: 'Нидерланды', DK: 'Дания', NO: 'Норвегия', AT: 'Австрия',
+			CH: 'Швейцария', FR: 'Франция', BE: 'Бельгия', GB: 'Великобритания',
+			IE: 'Ирландия', ES: 'Испания', IT: 'Италия', RS: 'Сербия',
+			CA: 'Канада', US: 'США', IN: 'Индия', SG: 'Сингапур',
+			JP: 'Япония', AU: 'Австралия'
 		};
 
 		function countryTitle(code) {
@@ -1878,7 +1876,7 @@ return view.extend({
 						: ((scan.mode === 'first') ? 'Первый рабочий: ' : 'Автоподбор узлов: '));
 				liveLine.style.display = 'flex';
 				liveLine.appendChild(E('span', { 'class': 'owrt-spinner', 'aria-hidden': 'true' }));
-				liveLine.appendChild(E('span', {}, modeLabel + (scan.completed || 0) + '/' + (scan.total || 31) +
+				liveLine.appendChild(E('span', {}, modeLabel + (scan.completed || 0) + '/' + (scan.total || 22) +
 					(curCode ? ' · ' + curCode + ' — ' + countryTitle(curCode) : '')));
 				return;
 			}
@@ -2038,7 +2036,7 @@ return view.extend({
 				if (whVal === '0' && status.auto_scan_boot == 1) whVal = 'boot';
 				selWatchdog.value = whVal;
 
-				appVerLabel.textContent = 'v' + (status.app_version || '0.6.8');
+				appVerLabel.textContent = 'v' + (status.app_version || '0.6.9');
 				warpVerLabel.textContent = status.version || 'v1.2.6';
 
 				var wp;
