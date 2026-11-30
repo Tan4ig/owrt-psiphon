@@ -13,7 +13,7 @@
 ### Возможности
 
 * Запуск и остановка `warp-plus` через `procd` (`SOCKS5` на `192.168.1.1:8086`).
-* Выбор страны узла из 31 направления, проверка статуса `SOCKS5`, внешнего IP, страны выхода и задержки (`мс`).
+* Выбор страны узла из 22 направления, проверка статуса `SOCKS5`, внешнего IP, страны выхода и задержки (`мс`).
 * **«Первый рабочий»** — быстрый подбор первого живого узла и автоматическое переключение на него (включается также сразу при установке и загрузке роутера).
 * **«Автоподбор по пингу»** — проверка всех узлов с сохранением результатов и сортировкой по задержке.
 * Контроль состояния (**Watchdog**) при загрузке роутера или по расписанию (1, 2, 3, 6 часов) с защитой от зацикливания и backoff при сбоях.
@@ -68,9 +68,9 @@ Lightweight OpenWrt controller and LuCI web interface built on top of **[bepass-
 ### Features
 
 * Start and stop `warp-plus` via `procd` (`SOCKS5` bound to `192.168.1.1:8086`).
-* Country selection across 31 exit locations with live `SOCKS5` status, exit IP, exit country, and latency (`ms`) verification.
+* Country selection across 22 exit locations with live `SOCKS5` status, exit IP, exit country, and latency (`ms`) verification.
 * **First Working Node** — fast discovery of the first responsive node with automatic switching (also triggered automatically right after installation and on router boot).
-* **Ping Auto-Scan** — full scan across all 31 countries with persistent results sorted by latency.
+* **Ping Auto-Scan** — full scan across all 22 countries with persistent results sorted by latency.
 * **Watchdog** health monitoring on boot or on schedule (every 1, 2, 3, or 6 hours) with loop protection and failure backoff.
 * Built-in GitHub update checks and one-click updates for both OWRTPsiphon and the `warp-plus` binary directly from LuCI.
 * Clean, complete uninstallation removing all binaries, configs, cron entries, and cache files.
