@@ -25,13 +25,13 @@
 Подключитесь к роутеру по SSH (`ssh root@192.168.1.1`) и выполните одной строкой:
 
 ```sh
-curl -fsSL [https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh](https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh) -o /tmp/install.sh && sh /tmp/install.sh && rm -f /tmp/install.sh
+curl -fsSL https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh -o /tmp/install.sh && sh /tmp/install.sh && rm -f /tmp/install.sh
 ```
 
 Установка без веб-интерфейса LuCI (только CLI и фоновая служба):
 
 ```sh
-curl -fsSL [https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh](https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh) -o /tmp/install.sh && sh /tmp/install.sh --no-luci && rm -f /tmp/install.sh
+curl -fsSL https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh -o /tmp/install.sh && sh /tmp/install.sh --no-luci && rm -f /tmp/install.sh
 ```
 
 После установки служба запускается автоматически и начинает поиск первого рабочего узла. Веб-интерфейс доступен в LuCI в разделе **Services → OWRTPsiphon** (при необходимости обновите страницу с очисткой кэша браузера `Ctrl+F5`).
@@ -80,13 +80,12 @@ Lightweight OpenWrt controller and LuCI web interface built on top of **[bepass-
 Connect to your router via SSH (`ssh root@192.168.1.1`) and run:
 
 ```sh
-curl -fsSL [https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh](https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh) -o /tmp/install.sh && sh /tmp/install.sh && rm -f /tmp/install.sh
-```
+curl -fsSL https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh -o /tmp/install.sh && sh /tmp/install.sh && rm -f /tmp/install.sh
 
 Headless installation without LuCI web UI (CLI and background service only):
 
 ```sh
-curl -fsSL [https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh](https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh) -o /tmp/install.sh && sh /tmp/install.sh --no-luci && rm -f /tmp/install.sh
+curl -fsSL https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh -o /tmp/install.sh && sh /tmp/install.sh --no-luci && rm -f /tmp/install.sh
 ```
 
 Upon installation, the service starts automatically and searches for the first working node. The web UI is available in LuCI under **Services → OWRTPsiphon** (hard-refresh with `Ctrl+F5` if cached).
