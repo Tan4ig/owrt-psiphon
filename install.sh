@@ -1,12 +1,12 @@
 #!/bin/sh
-# VERSION=0.7.0
-# OWRTPsiphon 0.7.0 — universal LuCI controller for bepass-org/warp-plus (--cfon).
+# VERSION=0.6.9
+# OWRTPsiphon 0.6.9 — universal LuCI controller for bepass-org/warp-plus (--cfon).
 # Repository: Tan4ig/owrt-psiphon
 # Independent educational/experimental project; not affiliated with Psiphon Inc. or Cloudflare, Inc.
 # Upstream engine: bepass-org/warp-plus (MIT License).
 set -eu
 
-APP_VER="0.7.0"
+APP_VER="0.6.9"
 APP="/opt/owrt-psiphon"
 TMP="/tmp/owrt-psiphon-install.$$"
 VERSION="1.2.6"
@@ -147,27 +147,8 @@ if [ ! -x "$APP/warp-plus" ]; then
     [ "$UNZIP_ADDED" = 0 ] || pkg_remove unzip
 fi
 
-detect_lan_ip() {
-    ip_cand="$(uci -q get network.lan.ipaddr 2>/dev/null | awk '{print $1}' | cut -d'/' -f1 || true)"
-    case "$ip_cand" in
-        [0-9]*.[0-9]*.[0-9]*.[0-9]*)
-            [ "$ip_cand" != "0.0.0.0" ] && { printf '%s\n' "$ip_cand"; return 0; }
-            ;;
-    esac
-    if command -v ip >/dev/null 2>&1; then
-        ip_cand="$(ip -4 -o addr show dev br-lan 2>/dev/null | awk '{print $4}' | cut -d'/' -f1 | head -n 1 || true)"
-        case "$ip_cand" in
-            [0-9]*.[0-9]*.[0-9]*.[0-9]*)
-                [ "$ip_cand" != "0.0.0.0" ] && { printf '%s\n' "$ip_cand"; return 0; }
-                ;;
-        esac
-    fi
-    printf '192.168.1.1\n'
-}
-
 if [ ! -f /etc/config/owrt-psiphon ]; then
-    DEFAULT_BIND="$(detect_lan_ip)"
-    cat << EOF > /etc/config/owrt-psiphon
+    cat << 'EOF' > /etc/config/owrt-psiphon
 config owrt-psiphon 'main'
 	option enabled '1'
 	option autostart '1'
@@ -175,7 +156,7 @@ config owrt-psiphon 'main'
 	option watchdog_hours 'boot'
 	option country 'FI'
 	option last_good_country 'FI'
-	option bind '${DEFAULT_BIND}'
+	option bind '192.168.1.1'
 	option port '8086'
 	option endpoint '188.114.99.150:1701'
 	option test_url 'http://example.com'
@@ -247,9 +228,7 @@ boot() {
 	if [ "$autostart" -eq 1 ]; then
 		uci -q set owrt-psiphon.main.enabled='1' && uci -q commit owrt-psiphon
 		start
-		if [ "$auto_scan_boot" -eq 1 ] || [ "$watchdog_hours" = "boot" ]; then
-			(sleep 25 && [ ! -f /var/run/owrt-psiphon-boot-scan.done ] && : > /var/run/owrt-psiphon-boot-scan.done && /usr/libexec/owrt-psiphon/owrt-psiphonctl _boot_check) </dev/null >/dev/null 2>&1 &
-		fi
+		(sleep 25 && [ ! -f /var/run/owrt-psiphon-boot-scan.done ] && : > /var/run/owrt-psiphon-boot-scan.done && /usr/libexec/owrt-psiphon/owrt-psiphonctl _boot_check) </dev/null >/dev/null 2>&1 &
 	else
 		uci -q set owrt-psiphon.main.enabled='0' && uci -q commit owrt-psiphon
 	fi
@@ -268,7 +247,7 @@ CONFIG=owrt-psiphon.main
 REPO_URL="https://raw.githubusercontent.com/Tan4ig/owrt-psiphon/main/install.sh"
 WARP_API_URL="https://api.github.com/repos/bepass-org/warp-plus/releases/latest"
 
-BIND="$(uci -q get ${CONFIG}.bind || uci -q get network.lan.ipaddr | awk '{print $1}' | cut -d'/' -f1 || echo 192.168.1.1)"
+BIND="$(uci -q get ${CONFIG}.bind || echo 192.168.1.1)"
 PORT="$(uci -q get ${CONFIG}.port || echo 8086)"
 COUNTRY="$(uci -q get ${CONFIG}.country || echo FI)"
 ENDPOINT="$(uci -q get ${CONFIG}.endpoint || echo 188.114.99.150:1701)"
@@ -284,8 +263,6 @@ BG_READY_PIDFILE=/var/run/owrt-psiphon-bg-ready.pid
 
 ALL_COUNTRIES="FI SE PL DE NL DK NO AT CH FR BE GB IE ES IT RS CA US IN SG JP AU"
 SCAN_LIST="$ALL_COUNTRIES"
-set -- $ALL_COUNTRIES
-TOTAL_COUNTRIES=$#
 
 pkg_install() {
 	if command -v apk >/dev/null 2>&1; then apk add --no-cache "$1"
@@ -568,7 +545,7 @@ sync_country_in_scanfile() {
 	cur_best_ms="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.best_ms' 2>/dev/null || echo null)"
 	[ -n "$cur_best_ms" ] || cur_best_ms="null"
 	cur_comp="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.completed' 2>/dev/null || echo 0)"
-	cur_tot="$TOTAL_COUNTRIES"
+	cur_tot="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.total' 2>/dev/null || echo 31)"
 	cur_msg="$(jsonfilter -s "$(cat "$SCANFILE")" -e '@.message' 2>/dev/null || echo "")"
 	write_scan_atomic "{\"running\":${cur_run},\"mode\":\"$(json_escape "$cur_mode")\",\"current\":\"\",\"best\":\"$(json_escape "$cur_best")\",\"best_ms\":${cur_best_ms},\"completed\":${cur_comp},\"total\":${cur_tot},\"message\":\"$(json_escape "$cur_msg")\",\"results\":[${updated_items}]}"
 }
@@ -706,7 +683,7 @@ status() {
 		exit_ip="$(sed -n 's/^PROBE_IP=//p' "$PROBE_FILE" | tr -d "'" | head -n 1)"
 		latency="$(sed -n 's/^PROBE_MS=//p' "$PROBE_FILE" | tr -d "'" | head -n 1)"
 	fi
-	app_version="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.7.0)"
+	app_version="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.9)"
 	version="v1.2.6"
 	if [ -x "$BIN" ]; then
 		v="$("$BIN" version 2>&1 | grep -Eo 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
@@ -723,7 +700,7 @@ status() {
 }
 
 check_update() {
-	local_ver="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.7.0)"
+	local_ver="$(cat "$APP/app.version" 2>/dev/null | head -n 1 | tr -d '\r\n' || echo 0.6.9)"
 	remote_raw="$(curl -fsSL --max-time 8 "${REPO_URL}?t=$(date +%s)" 2>/dev/null || true)"
 	remote_head="$(printf '%s\n' "$remote_raw" | head -n 5)"
 	[ -n "$remote_head" ] || { printf '{"ok":false,"message":"Не удалось связаться с GitHub"}\n'; return 1; }
@@ -937,7 +914,7 @@ stop_scan_processes() {
 	if [ -s "$SCANFILE" ]; then
 		cur_res="$(sed -n 's/.*"results":\(\[.*\]\).*/\1/p' "$SCANFILE" | head -n 1)"
 		[ -n "$cur_res" ] || cur_res="[]"
-		write_scan_atomic "{\"running\":false,\"mode\":\"stopped\",\"current\":\"\",\"best\":\"\",\"best_ms\":null,\"completed\":0,\"total\":${TOTAL_COUNTRIES},\"message\":\"$(json_escape "$reason_msg")\",\"results\":$cur_res}"
+		write_scan_atomic "{\"running\":false,\"mode\":\"stopped\",\"current\":\"\",\"best\":\"\",\"best_ms\":null,\"completed\":0,\"total\":31,\"message\":\"$(json_escape "$reason_msg")\",\"results\":$cur_res}"
 	fi
 }
 
@@ -962,9 +939,6 @@ stop_service() {
 # и ждём готовности SOCKS до ответа или таймаута, без отката на прошлый узел
 safe_restart() {
 	new_country="$1"
-	quick_mode="${2:-0}"
-	wait_sec=55
-	[ "$quick_mode" = "1" ] && wait_sec=25
 	rm -f "$STOPPED_FLAG" "$PROBE_FILE"
 	uci -q set ${CONFIG}.country="$new_country" && uci -q set ${CONFIG}.enabled='1' && uci -q commit owrt-psiphon
 	if managed_pid >/dev/null 2>&1; then
@@ -973,7 +947,7 @@ safe_restart() {
 		/etc/init.d/owrt-psiphon start >/dev/null 2>&1 || true
 	fi
 
-	if wait_socks_ready "$wait_sec"; then
+	if wait_socks_ready 40; then
 		uci -q set ${CONFIG}.last_good_country="$new_country" && uci -q commit owrt-psiphon
 		p_ip="$(sed -n 's/^PROBE_IP=//p' "$PROBE_FILE" 2>/dev/null | tr -d "'" | head -n 1)"
 		p_cc="$(sed -n 's/^PROBE_COUNTRY=//p' "$PROBE_FILE" 2>/dev/null | tr -d "'" | head -n 1)"
@@ -991,17 +965,14 @@ safe_restart() {
 	if ! managed_pid >/dev/null 2>&1; then
 		sync_country_in_scanfile "$new_country" "" "" "" "error"
 		reply false "Узел $new_country: процесс warp-plus завершился с ошибкой; оставлен $new_country"
-		return 1
-	fi
-
-	# Если процесс жив, дожимаем проверку готовности в фоне без ложной ошибки при медленном хэндшейке
-	schedule_bg_ready_check "$new_country"
-	if ! port_listening; then
-		printf '{"ok":true,"pending":true,"message":"%s"}\n' "$(json_escape "Узел $new_country запускается, порт и SOCKS5 проверяются в фоне…")"
+	elif ! port_listening; then
+		sync_country_in_scanfile "$new_country" "" "" "" "startup_timeout"
+		reply false "Узел $new_country: таймаут открытия локального порта; оставлен $new_country"
 	else
-		printf '{"ok":true,"pending":true,"message":"%s"}\n' "$(json_escape "Узел $new_country запускается, проверка готовности SOCKS5 продолжается…")"
+		sync_country_in_scanfile "$new_country" "" "" "" "socks_error"
+		reply false "Узел $new_country: таймаут готовности SOCKS; оставлен $new_country"
 	fi
-	return 0
+	return 1
 }
 
 set_country() {
@@ -1131,7 +1102,7 @@ launch_scan_bg() {
 		r_tmp="$(sed -n 's/.*"results":\(\[.*\]\).*/\1/p' "$SCANFILE" | head -n 1)"
 		[ -n "$r_tmp" ] && prev_res="$r_tmp"
 	fi
-	write_scan_atomic "{\"running\":true,\"mode\":\"${mode_label}\",\"current\":\"\",\"best\":\"\",\"best_ms\":null,\"completed\":0,\"total\":${TOTAL_COUNTRIES},\"message\":\"Подготовка приоритетной очереди к проверке\",\"results\":${prev_res}}"
+	write_scan_atomic "{\"running\":true,\"mode\":\"${mode_label}\",\"current\":\"\",\"best\":\"\",\"best_ms\":null,\"completed\":0,\"total\":31,\"message\":\"Подготовка приоритетной очереди к проверке\",\"results\":${prev_res}}"
 	if command -v setsid >/dev/null 2>&1; then
 		setsid "$0" "$mode_arg" </dev/null >/dev/null 2>&1 &
 	else
@@ -1140,7 +1111,7 @@ launch_scan_bg() {
 	if [ "$mode_arg" = "_scan_first" ]; then
 		reply true 'Поиск первого рабочего узла запущен'
 	else
-		reply true "Автоподбор всех ${TOTAL_COUNTRIES} стран запущен"
+		reply true 'Автоподбор всех 22 стран запущен'
 	fi
 }
 
@@ -1229,7 +1200,7 @@ scan_worker() {
 
 	if ! has_wan_link; then
 		restore_required=0
-		write_scan_atomic "{\"running\":false,\"current\":\"\",\"best\":\"\",\"best_ms\":null,\"completed\":0,\"total\":${TOTAL_COUNTRIES},\"message\":\"Нет внешнего WAN-подключения. Проверка отложена.\",\"results\":[]}"
+		write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":22,"message":"Нет внешнего WAN-подключения. Проверка отложена.","results":[]}'
 		return 1
 	fi
 
@@ -1239,7 +1210,7 @@ scan_worker() {
 	done
 	if [ "$scan_port" -gt 18116 ]; then
 		restore_required=0
-		write_scan_atomic "{\"running\":false,\"current\":\"\",\"best\":\"\",\"best_ms\":null,\"completed\":0,\"total\":${TOTAL_COUNTRIES},\"message\":\"Нет свободного локального порта для проверки\",\"results\":[]}"
+		write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":22,"message":"Нет свободного локального порта для проверки","results":[]}'
 		return 1
 	fi
 
@@ -1249,7 +1220,7 @@ scan_worker() {
 		while [ "$n" -lt 8 ] && kill -0 "$main_pid" 2>/dev/null; do sleep 1; n=$((n + 1)); done
 		if kill -0 "$main_pid" 2>/dev/null; then
 			restore_required=0
-			write_scan_atomic "{\"running\":false,\"current\":\"\",\"best\":\"\",\"best_ms\":null,\"completed\":0,\"total\":${TOTAL_COUNTRIES},\"message\":\"Не удалось остановить основной Warp Plus. Сканирование отменено.\",\"results\":[]}"
+			write_scan_atomic '{"running":false,"current":"","best":"","best_ms":null,"completed":0,"total":22,"message":"Не удалось остановить основной Warp Plus. Сканирование отменено.","results":[]}'
 			return 1
 		fi
 	fi
@@ -1265,7 +1236,7 @@ scan_worker() {
 	best_country=""
 	best_ms=999999
 	completed=0
-	total="$TOTAL_COUNTRIES"
+	total=31
 	mode_name="full"
 	[ "$boot_mode" = "1" ] && mode_name="boot"
 	[ "$boot_mode" = "2" ] && mode_name="failover"
@@ -1537,12 +1508,9 @@ watchdog() {
 
 	cur="$(uci -q get ${CONFIG}.country || echo FI)"
 	if [ -s "$SCANFILE" ]; then
-		tried=0
 		for next_c in $(build_priority_queue); do
 			[ "$next_c" = "$cur" ] && continue
-			tried=$((tried + 1))
-			[ "$tried" -le 3 ] || break
-			if safe_restart "$next_c" 1 >/dev/null 2>&1 && probe_internal; then
+			if safe_restart "$next_c" >/dev/null 2>&1; then
 				clear_failure_backoff
 				return 0
 			fi
@@ -1676,7 +1644,7 @@ return view.extend({
 		var root = E('div', { 'class': 'cbi-map' }),
 		    stateTable = E('div', { 'class': 'table' }),
 		    liveLine = E('div', { 'class': 'owrt-live-line', 'style': 'display:none' }),
-		    appVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v0.7.0'),
+		    appVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v0.6.9'),
 		    appUpdStatus = E('span', { 'style': 'margin-left:8px' }),
 		    warpVerLabel = E('span', { 'style': 'font-weight:bold;min-width:65px;display:inline-block' }, 'v1.2.6'),
 		    warpUpdStatus = E('span', { 'style': 'margin-left:8px' });
@@ -1908,7 +1876,7 @@ return view.extend({
 						: ((scan.mode === 'first') ? 'Первый рабочий: ' : 'Автоподбор узлов: '));
 				liveLine.style.display = 'flex';
 				liveLine.appendChild(E('span', { 'class': 'owrt-spinner', 'aria-hidden': 'true' }));
-				liveLine.appendChild(E('span', {}, modeLabel + (scan.completed || 0) + '/' + (scan.total || CODES.length) +
+				liveLine.appendChild(E('span', {}, modeLabel + (scan.completed || 0) + '/' + (scan.total || 22) +
 					(curCode ? ' · ' + curCode + ' — ' + countryTitle(curCode) : '')));
 				return;
 			}
@@ -2020,21 +1988,15 @@ return view.extend({
 						callSetCountry(chosen).then(function(r) {
 							busy = false;
 							pendingAction = '';
-							var isPending = !!(r && r.pending);
 							notify((r && r.message) || chosen, (r && r.ok) ? 'info' : 'error');
 							return updateStatus().then(function() {
-								watchStatusTransition('up', isPending ? 45000 : 25000, isPending ? chosen : '');
+								watchStatusTransition('up', 25000);
 							});
 						}, function(e) {
 							busy = false;
 							pendingAction = '';
-							return updateStatus().then(function() {
-								if (!status.running) {
-									notify('Ошибка переключения: ' + e, 'error');
-								} else {
-									watchStatusTransition('up', 45000, chosen);
-								}
-							});
+							notify('Ошибка: ' + e, 'error');
+							return updateStatus();
 						});
 					}
 				});
@@ -2074,7 +2036,7 @@ return view.extend({
 				if (whVal === '0' && status.auto_scan_boot == 1) whVal = 'boot';
 				selWatchdog.value = whVal;
 
-				appVerLabel.textContent = 'v' + (status.app_version || '0.7.0');
+				appVerLabel.textContent = 'v' + (status.app_version || '0.6.9');
 				warpVerLabel.textContent = status.version || 'v1.2.6';
 
 				var wp;
@@ -2138,7 +2100,7 @@ return view.extend({
 			});
 		}
 
-		function watchStatusTransition(mode, durationMs, warnCountryOnFail) {
+		function watchStatusTransition(mode, durationMs) {
 			if (statusWatchTimer) {
 				window.clearTimeout(statusWatchTimer);
 				statusWatchTimer = null;
@@ -2154,11 +2116,8 @@ return view.extend({
 					} else if (mode === 'down') {
 						settled = (!status.running && !status.listening);
 					}
-					if (settled) return;
-					if (Date.now() <= statusWatchUntil && !scan.running) {
+					if (!settled && Date.now() <= statusWatchUntil && !scan.running) {
 						statusWatchTimer = window.setTimeout(step, 2000);
-					} else if (mode === 'up' && warnCountryOnFail && !scan.running) {
-						notify('Узел ' + warnCountryOnFail + ' не успел подтвердить SOCKS5. Попробуйте другой узел или автоподбор.', 'error');
 					}
 				}, function() {
 					if (Date.now() <= statusWatchUntil && !scan.running) {
@@ -2542,6 +2501,7 @@ fi
 uci -q set owrt-psiphon.main.enabled='1'
 uci -q commit owrt-psiphon
 /etc/init.d/owrt-psiphon enable >/dev/null 2>&1 || true
+/usr/libexec/owrt-psiphon/owrt-psiphonctl start >/dev/null 2>&1 || true
 /usr/libexec/owrt-psiphon/owrt-psiphonctl scan_first >/dev/null 2>&1 || true
 
-log "Установка OWRTPsiphon v${APP_VER} (${WP_ARCH}) завершена. Выполняется поиск первого рабочего узла."
+log "Установка OWRTPsiphon v${APP_VER} (${WP_ARCH}) завершена. Служба запущена, выполняется поиск первого рабочего узла."
